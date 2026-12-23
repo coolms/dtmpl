@@ -10,6 +10,15 @@ Versioning is described in the [CoolMS contributing guide](https://github.com/co
 history when this file was created. Every entry after that is written in the
 same commit as the change it describes.
 
+## Unreleased
+
+### Fixed
+
+- **A long source no longer takes some sixty bytes of memory for each of its characters.** The lexer split the whole
+  source into an array of characters; it now splits blocks of 4096 as it reads them. A source of 9.3 million characters
+  (a document with a photo in it) needs 27 MB at its peak instead of 550, in the same time. Tokens, positions, lines
+  and columns are the same.
+
 ## 2.3.0-alpha8 - 2026-11-27
 
 ### Added

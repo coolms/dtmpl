@@ -15,6 +15,8 @@ use CoolMS\Dtmpl\Exception\SyntaxException;
  */
 final class Lexer
 {
+    private const int BLOCK = 4096;
+
     private const array KEYWORDS = [
         'var' => TokenType::Var,
         'loop' => TokenType::Loop,
@@ -93,17 +95,19 @@ final class Lexer
     ];
 
     /**
-     * The source split into characters ONCE, because the scanner reads by
-     * character offset and `mb_substr($source, $n, 1)` is O(n): it walks the
-     * string from the start to find the nth character. Calling it per
-     * character made the lexer O(n^2), which is invisible on a template and
-     * ruinous on a long one -- the console reference page took 29 SECONDS to
-     * render, and adding 6KB of attributes to it pushed the request past PHP's
-     * 60-second limit into a fatal (measured 2026-09-15).
+     * The source in blocks of BLOCK characters. The scanner reads by character offset, and `mb_substr($source, $n, 1)`
+     * walks the string from its start; an array of all characters takes some sixty bytes for each of them. One block at
+     * a time is split into characters, so the memory does not grow with the source.
      *
      * @var list<string>
      */
+    private array $blocks = [];
+
+    /** @var list<string> the characters of the block that is being read */
     private array $chars = [];
+
+    /** The position in the source of the first of `$chars`. */
+    private int $first = 0;
 
     private int $length;
     private int $position = 0;
@@ -125,8 +129,12 @@ final class Lexer
      */
     public function tokenize(string $source): array
     {
-        $this->chars = mb_str_split($source, 1, $this->encoding);
-        $this->length = count($this->chars);
+        $this->blocks = mb_str_split($source, self::BLOCK, $this->encoding);
+        $this->chars = [];
+        $last = array_key_last($this->blocks);
+        $this->length = null === $last
+            ? 0
+            : $last * self::BLOCK + count(mb_str_split($this->blocks[$last], 1, $this->encoding));
         $this->position = 0;
         $this->line = 1;
         $this->column = 1;
@@ -164,6 +172,8 @@ final class Lexer
         }
 
         $this->tokens[] = new Token(TokenType::Eof, '', $this->position, $this->line, $this->column);
+        $this->blocks = [];
+        $this->chars = [];
 
         return $this->tokens;
     }
@@ -739,7 +749,7 @@ final class Lexer
             // the source string directly bypasses that inference
             // without marking `peek()` impure platform-wide.
             $nextChar = $this->position < $this->length
-                ? $this->chars[$this->position]
+                ? $this->chars[$this->position - $this->first] ?? $this->read($this->position)
                 : '';
             if ('@' === $nextChar) {
                 throw new SyntaxException('Unexpected `@` -- entity-alias prefix must appear once at the start of an identifier.', $this->line, $this->column);
@@ -911,6 +921,16 @@ final class Lexer
         return $this->isAlpha($char) || $this->isDigit($char);
     }
 
+    /** Splits the block a position lies in, and returns the character there. */
+    private function read(int $position): string
+    {
+        $block = intdiv($position, self::BLOCK);
+        $this->chars = mb_str_split($this->blocks[$block], 1, $this->encoding);
+        $this->first = $block * self::BLOCK;
+
+        return $this->chars[$position - $this->first];
+    }
+
     /**
      * Peek at the character at the offset.
      */
@@ -921,7 +941,7 @@ final class Lexer
             return '';
         }
 
-        return $this->chars[$pos];
+        return $this->chars[$pos - $this->first] ?? $this->read($pos);
     }
 
     /**
@@ -933,7 +953,7 @@ final class Lexer
             return '';
         }
 
-        $char = $this->chars[$this->position];
+        $char = $this->chars[$this->position - $this->first] ?? $this->read($this->position);
         ++$this->position;
 
         if ("\n" === $char) {
