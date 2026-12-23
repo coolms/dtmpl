@@ -97,7 +97,7 @@ final class Lexer
     /**
      * The source in blocks of BLOCK characters. The scanner reads by character offset, and `mb_substr($source, $n, 1)`
      * walks the string from its start; an array of all characters takes some sixty bytes for each of them. One block at
-     * a time is split into characters, so the memory does not grow with the source.
+     * a time is split into characters. The blocks are a copy of the source, let go when it is read.
      *
      * @var list<string>
      */
@@ -140,6 +140,34 @@ final class Lexer
         $this->column = 1;
         $this->tokens = [];
 
+        try {
+            $this->scan();
+        } finally {
+            $this->blocks = [];
+            $this->chars = [];
+        }
+
+        return $this->tokens;
+    }
+
+    /**
+     * Offset of the `}` in `{keyword}`, measured from the `{`.
+     */
+    private static function closingBraceOffset(string $keyword): int
+    {
+        return 1 + strlen($keyword);
+    }
+
+    /**
+     * Character count of `{keyword}`, including both braces.
+     */
+    private static function markerLength(string $keyword): int
+    {
+        return 2 + strlen($keyword);
+    }
+
+    private function scan(): void
+    {
         while (!$this->isEof()) {
             // `{verbatim}...{endverbatim}` is a verbatim block: its interior
             // is emitted literally and never tokenized, so `<script>`/`<style>`
@@ -172,26 +200,6 @@ final class Lexer
         }
 
         $this->tokens[] = new Token(TokenType::Eof, '', $this->position, $this->line, $this->column);
-        $this->blocks = [];
-        $this->chars = [];
-
-        return $this->tokens;
-    }
-
-    /**
-     * Offset of the `}` in `{keyword}`, measured from the `{`.
-     */
-    private static function closingBraceOffset(string $keyword): int
-    {
-        return 1 + strlen($keyword);
-    }
-
-    /**
-     * Character count of `{keyword}`, including both braces.
-     */
-    private static function markerLength(string $keyword): int
-    {
-        return 2 + strlen($keyword);
     }
 
     /**

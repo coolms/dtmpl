@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CoolMS\Dtmpl\Tests\Lexer;
 
+use CoolMS\Dtmpl\Exception\SyntaxException;
 use CoolMS\Dtmpl\Lexer\Lexer;
 use CoolMS\Dtmpl\Lexer\Token;
 use CoolMS\Dtmpl\Lexer\TokenType;
@@ -90,7 +91,21 @@ final class ALongSourceTest extends TestCase
         self::assertLessThan(3 * strlen($source), memory_get_usage() - $before, 'the source is not kept');
     }
 
-    /** @return list<array{string, string, int, int}> type, value, place and line, as if nothing stood before it */
+    #[Test]
+    public function aSourceThatCannotBeReadIsLetGoToo(): void
+    {
+        $lexer = new Lexer();
+        $before = memory_get_usage();
+
+        try {
+            $lexer->tokenize('{if $a}' . str_repeat('x', 4_000_000));
+            self::fail('it was read');
+        } catch (SyntaxException) {
+            self::assertLessThan(1_000_000, memory_get_usage() - $before);
+        }
+    }
+
+    /** @return list<array{string, string, int, int, int}> type, value, place, line and column of each */
     private static function seen(string $filling, int $before, string $template): array
     {
         $seen = [];
@@ -105,6 +120,7 @@ final class ALongSourceTest extends TestCase
                 $value,
                 0 === $at ? 0 : $token->position - $before,
                 0 === $at ? 0 : $token->line - ("\n" === $filling ? $before : 0),
+                0 === $at ? 0 : $token->column - ("\n" === $filling ? 0 : $before),
             ];
         }
 
