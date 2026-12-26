@@ -443,8 +443,8 @@ emits them once.
 ### What the host must do
 
 Assets only reach the page if the layout emits them. A theme's base layout
-writes `{var:_assets.css}` last in `<head>`, so that a partial's own rules win over
-the theme's general ones, and `{var:_assets.js}` before `</body>`. Without them no
+writes `{var:_assets.css}` last in `<head>`, so that of two rules of the same weight
+the partial's own wins, and `{var:_assets.js}` before `</body>`. Without them no
 `{css}` or `{js}` of that theme has any effect.
 
 **Comments of other languages are text.** `{# like this #}` is a comment in Twig.
