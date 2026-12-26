@@ -248,32 +248,25 @@ also take an inline default, and needs no `{endslot}`:
 Fill bodies are rendered in the **caller's** context, so they can reach the
 page's own variables rather than the layout's.
 
-### ⚠️ A fill with no matching slot EVAPORATES
+### A fill with no matching slot
 
-There is no error, no warning and no log line. `{include:}` renders every fill
-body and passes them to the partial as a map; `{slot:}` looks its own name up in
-that map. **A name nothing looks up is simply never read.**
+A fill whose name no slot has is not an error. Its body is rendered and then
+left out of the page, so what it was for is missing.
 
-The failure is worse than it sounds, because a layout chain hides it. A slot
-only reaches the layout that DECLARES it:
+This happens most often with a frame that stands on another frame. A slot is
+filled only by the template that includes it directly:
 
 <!-- doctest:skip -->
 ```
-page ──{fill:styles}──▶ site.html.dtmpl ──{include:}──▶ base.html.dtmpl
-                        (declares no                    ({slot:styles})
-                         `styles` slot)
+page.html.dtmpl    includes site.html.dtmpl and fills `styles`
+site.html.dtmpl    includes base.html.dtmpl and has no slot `styles`
+base.html.dtmpl    has the slot `styles`
 ```
 
-The page's fill is handed to `site`, which never asks for `styles`, so it is
-dropped — and `base`'s slot falls back to its own default. The page renders,
-looks plausible, and is styled by something the author did not choose.
+The page's fill ends in `site`, which does not ask for it, and `base` shows its
+own default.
 
-**Measured, not hypothetical.** This cost a full debugging session on a real
-site: a landing page filled `styles` with its own stylesheet, the intermediate
-layout did not forward the slot, and the page came back in the wrong palette
-with nothing anywhere reporting a problem.
-
-**Forwarding a slot means declaring it, WITH its default:**
+**To pass a slot on, declare it in the frame between, with its default:**
 
 ```
 {include:`base.html.dtmpl`}
@@ -281,14 +274,12 @@ with nothing anywhere reporting a problem.
 {endinclude}
 ```
 
-⚠️ The restated default is not optional. `{fill:styles}{slot:styles}{endfill}`
-alone forwards the **empty string** when the caller filled nothing, which
-overrides the base layout's own default and takes the stylesheet away from every
-page that did not ask for one.
+Write the default there too. Without it, a page that fills nothing passes on an
+empty text, and this replaces the default of `base`.
 
-**How to spot it today:** if a fill seems to do nothing, check every layout
-between the page and the one that declares the slot. There is currently no
-diagnostic — see the open question in `CHANGELOG.md`.
+**To find such a fill,** create the engine with `debug: true`. It then writes an
+HTML comment in front of the include that names the fill and the slots there
+are. Leave it off where visitors can see the page.
 
 ---
 
@@ -366,12 +357,10 @@ there is nothing there to encode -- see [Escaping](#escaping) for that, and
 [the two of them together](#verbatim-is-not-raw) for why they are easy to
 confuse.
 
-### ⚠️ A directive written inside verbatim is PRINTED, not run
+### A tag inside verbatim is printed
 
-This is correct behaviour — "nothing inside is tokenized" means exactly this —
-and it is the trap people actually fall into, because there is **no error**. The
-directive does not fail, does not warn and does not render as nothing: it
-appears on the page as literal text, in front of whoever is reading it.
+Nothing inside the block is a tag, so a condition written there does not work
+and gives no error. The visitor reads it as text:
 
 ```
 {verbatim}
@@ -380,21 +369,11 @@ appears on the page as literal text, in front of whoever is reading it.
 {endverbatim}
 ```
 
-A visitor sees `{if:site.features.chat}` and `{endif}` as words.
+Here the page shows the words `{if:site.features.chat}` and `{endif}`.
 
-**Measured, not hypothetical.** A theme partial in this repository wraps its
-whole file in `{verbatim}` because its CSS and JS are full of braces. A guard
-added inside that block shipped `{comment}`, `{if:}`, `{else}` and `{endif}`
-onto a live page as visible text, and nothing anywhere reported it — it was
-caught by a probe that read the rendered HTML.
-
-**Closing and reopening the block does not rescue it either.** Writing
-`{endverbatim}` before the directive and `{verbatim}` after looks like it should
-work and does not; the surrounding markup is one span and the directive stays
-inert.
-
-**What to do instead.** Put the directive at the **include site** — the template
-that pulls the partial in — which is ordinary template code:
+Close the block before the tag and open it again after it. Only the parts that
+are full of braces have to be verbatim. Or put the condition where the partial is
+included, where it is an ordinary tag:
 
 ```
 {if:site.features.chat}
@@ -402,13 +381,8 @@ that pulls the partial in — which is ordinary template code:
 {endif}
 ```
 
-Or restructure the partial so `{verbatim}` wraps only the `<style>` and
-`<script>` it was needed for, leaving the markup outside it. The second is the
-better fix and the more invasive one; the first works today.
-
-⚠️ **Better still, do not use `{verbatim}` for stylesheets and scripts at all.**
-`{css}` and `{js}` exist for exactly that content and hoist it out of the body
-— see [Asset blocks](#asset-blocks).
+For stylesheets and scripts, use `{css}` and `{js}` and no `{verbatim}` at all: see
+[asset blocks](#asset-blocks).
 
 ---
 
@@ -426,9 +400,9 @@ document.querySelectorAll('.card').forEach(function (n) { n.hidden = false });
 ```
 
 A partial declares the CSS and JS it needs **in the same file as the markup that
-needs them**. The interior is scanned like `{verbatim}` — never tokenized, so
-braces, media queries and DTMPL lookalikes all survive — but unlike verbatim it
-renders **nothing where it is written**.
+needs them**. As in `{verbatim}`, nothing inside is a tag, so braces and media
+queries stay as they are. Unlike verbatim, the block renders **nothing where it is
+written**.
 
 The declarations are lifted out of the flow at parse time. Before a render
 starts, the host walks the root template and everything it includes, collects
@@ -444,16 +418,15 @@ document head:
 
 Because a partial rendered eight times ships eight copies of its rules, in the
 middle of the body, in an order nobody chose. Moving the CSS to a separate file
-fixes the duplication and breaks the pairing — the file and the markup are then
-edited apart, published apart, and drift. An asset block keeps them in one file
-and still emits them once.
+ends the copies, but then the rules and the markup are edited and published apart,
+and one day they no longer fit. An asset block keeps them in one file and still
+emits them once.
 
 ### The rules
 
 - **Top level only.** A `{css}` inside `{if:}` or `{loop:}` is refused at compile
-  time. The gather happens before any branch is taken, so a conditional asset
-  block would ship whether or not its branch ran — and an author who wrote it
-  there would reasonably read it as conditional.
+  time. The blocks are collected before any condition is decided, so one inside a
+  condition would reach the page in any case.
 - **The gather is static.** Every `{include:}` is followed, including ones this
   render will not reach. A page whose block dispatch names fourteen partials
   carries the styles of all fourteen, once each. That is the cost of the
@@ -463,21 +436,19 @@ and still emits them once.
   block is a compile error, not an escaped string: it would end the element
   early, and there is no encoding that is correct inside both `<style>` and
   `<script>`. Content that needs those characters wants a real asset file.
-- **Empty blocks contribute nothing** — no blank line, no empty element.
+- **Empty blocks contribute nothing**, no blank line and no empty element.
 - Identical bodies are **deduplicated**, whether they come from one partial
   included many times or from two partials shipping the same rules.
 
 ### What the host must do
 
 Assets only reach the page if the layout emits them. A theme's base layout
-writes `{var:_assets.css}` last in `<head>` — so a partial's own rules outrank
-the theme's general ones on a tie — and `{var:_assets.js}` before `</body>`.
-A layout that does not emit them makes every `{css}` in that theme silently
-inert.
+writes `{var:_assets.css}` last in `<head>`, so that a partial's own rules win over
+the theme's general ones, and `{var:_assets.js}` before `</body>`. Without them no
+`{css}` or `{js}` of that theme has any effect.
 
-⚠️ **Related:** the same silence applies to a comment written in another
-language's syntax. `{# … #}` is Twig, not DTMPL, and prints as text for the same
-reason a keyword lookalike does — see [Comments](#comments) for the real one.
+**Comments of other languages are text.** `{# like this #}` is a comment in Twig.
+Here it is printed. See [comments](#comments) for DTMPL's own.
 
 ---
 
@@ -641,7 +612,7 @@ with `u` = `javascript:alert(1)` renders that scheme unchanged. Validate the
 scheme before the value reaches the template -- allow `http`, `https`, `mailto`
 and relative paths, reject the rest. **No shipped filter does this**, and
 `url_encode` is not a substitute: it percent-encodes the whole string, so a real
-URL comes back as `https%3A%2F%2F…` and stops working. `url_encode` is for a
+URL comes back as `https%3A%2F%2Fexample.com` and stops working. `url_encode` is for a
 single query-string *component*:
 
 ```
