@@ -43,8 +43,10 @@ $engine = new DtmplEngine(
     loader: new FilesystemTemplateLoader('/path/to/templates'),
 );
 
-echo $engine->render('page.html.dtmpl', ['page' => $page, 'posts' => $posts]);
+echo $engine->renderFile('/path/to/templates/page.html.dtmpl', ['page' => $page, 'posts' => $posts]);
 ```
+
+`renderFile()` takes the whole path of a file, `render()` the text of a template.
 
 ### Symfony
 
@@ -69,7 +71,7 @@ no `{/keyword}` form.
 | negated | `{unless:user.isAnonymous}` ... `{endunless}` |
 | comparison | ``{if:post.status=`published`}``, a single `=`; also `!=` `<` `<=` `>` `>=` |
 | loop | `{loop:posts}` ... `{endloop}`, `{loop:posts:post}`, `{loop:posts odd}`, ``{loop:posts split=`, `}`` |
-| include | ``{include:`partials/header`}``, with `{endinclude}` only when it carries fills |
+| include | ``{include:`partials/header.html.dtmpl`}``, with `{endinclude}` only when it carries fills |
 | slot / fill | `{slot:main}` ... `{endslot}` / `{fill:main}` ... `{endfill}` |
 | constant | `{const:SITE_NAME}` |
 | translation | ``{t:`Hello`}`` or ``{t:`Hello`:`mail`}`` (key, domain) |
@@ -86,7 +88,7 @@ Full reference: **[docs/language.md](docs/language.md)**.
 
 ## Filters
 
-51 built-in filters, applied space-separated. One colon opens a filter's
+53 built-in filters, applied space-separated. One colon opens a filter's
 argument list; commas separate the arguments inside it:
 
 ```
@@ -108,13 +110,15 @@ Full list: **[docs/filters.md](docs/filters.md)**.
 ## Safety
 
 **Every value is HTML-encoded on the way out**: `{var:}`, `{const:}`, `{t:}`,
-and the values interpolated into a translation. The `raw` filter is the single
-opt-out, and it is a filter precisely so it shows up at the point of use.
-Encoding is not configurable: a switch that turns it off is a switch somebody
-eventually turns off.
+and the values interpolated into a translation. In a template the `raw` filter is the
+single opt-out, and it is a filter precisely so it shows up at the point of use.
+A host that writes something other than HTML, such as a file name or a spreadsheet
+cell, builds its engine for text; see
+[when the output is not HTML](docs/language.md#when-the-output-is-not-html).
 
 Encoding covers the HTML text context and quoted attribute values. It does not
-make a value safe in a URL, a `<script>` body or an unquoted attribute; see
+make a value safe in a `<script>` body or an unquoted attribute, and an address
+needs the `href` filter; see
 [what escaping does not cover](docs/language.md#what-escaping-does-not-cover).
 
 A template cannot reach anything the context does not expose: no PHP, no

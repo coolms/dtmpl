@@ -143,6 +143,43 @@ final class DocumentationExamplesTest extends TestCase
     }
 
     #[Test]
+    public function theListOfFiltersIsWhole(): void
+    {
+        $page = (string) file_get_contents(dirname(__DIR__) . '/docs/filters.md');
+        $builtIn = array_filter(
+            new FilterRegistry()->getAvailableFilters(),
+            static fn (string $name): bool => !str_starts_with($name, 'php.'),
+        );
+
+        // In a table row, as `name` or `name:arguments`.
+        $absent = array_filter(
+            $builtIn,
+            static fn (string $name): bool => 1 !== preg_match('/^\|[^|]*`' . preg_quote($name, '/') . '[`:]/m', $page),
+        );
+        self::assertSame([], array_values($absent), 'Filters that docs/filters.md does not list.');
+
+        $readme = (string) file_get_contents(dirname(__DIR__) . '/README.md');
+        self::assertStringContainsString(count($builtIn) . ' built-in filters', $readme);
+    }
+
+    #[Test]
+    public function everyDocumentedIncludeNamesAWholeFile(): void
+    {
+        // The engine adds no ending: a short name is a template that is not found. `path` is the word of a heading.
+        $short = [];
+        foreach (self::docs() as $file) {
+            preg_match_all('/\{include:`([^`]+)`/', (string) file_get_contents($file), $matches);
+            foreach ($matches[1] as $name) {
+                if ('path' !== $name && !str_ends_with($name, '.dtmpl')) {
+                    $short[] = basename($file) . ': ' . $name;
+                }
+            }
+        }
+
+        self::assertSame([], $short);
+    }
+
+    #[Test]
     public function theDocsAreActuallyBeingRead(): void
     {
         // A provider that silently yields nothing turns this whole file

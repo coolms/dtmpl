@@ -18,9 +18,11 @@ String literals are written in **backticks**:
 That is deliberate: a template lives inside HTML, where both `"` and `'` are
 already spoken for. Backticks never collide with an attribute.
 
-A `{` that is not followed by a keyword is literal text, so JSON, CSS and set
-notation survive untouched. `{{` and `}}` are the escapes if you need a literal
-brace next to one.
+A `{` that is not followed by a keyword is literal text, so JSON, CSS and most
+other braces stay as they are. A word that looks like a mistyped keyword is an
+error: `{vra:title}` does not print, it names `var`. A single letter is such a
+word too, because `t` is a keyword. To print a brace in such a place, double it:
+`{{` prints `{` and `}}` prints `}`, so `{{x}}` prints `{x}`.
 
 ---
 
@@ -76,7 +78,7 @@ behind.
 {endif}
 ```
 
-`{unless:}` is the negated form and takes no `{else}`:
+`{unless:}` is the negated form. It can have an `{else}` too:
 
 ```
 {unless:user.isAnonymous}
@@ -96,7 +98,8 @@ behind.
 Equality is a **single `=`**. There is no `==` -- writing one is an error, not a
 synonym.
 
-Either side may be a path or a backtick literal:
+The left side is a path. The right side is a path, a backtick literal, a number,
+`true` or `false`:
 
 ```
 {if:post.status=`published`}yes{endif}
@@ -157,12 +160,15 @@ Three, and only three. Anything else is an error naming the nearest real one.
 |---|---|
 | `odd` | only odd iterations (`loop.index` 1, 3, 5 ...) |
 | `even` | only even iterations (`loop.index` 0, 2, 4 ...) |
-| ``split=`, ` `` | a separator emitted *between* iterations |
+| ``split=`, ` `` | a separator after every printed element but the last of the list |
 
 ```
 {loop:tags split=`, `}{var:item}{endloop}
 {loop:rows even}{var:item}{endloop}
 ```
+
+With `odd` or `even` the last element of the list may not be printed. Then a
+separator stands at the end: ``even split=`, ` `` prints four numbers as `1, 3, `.
 
 ### Associative arrays
 
@@ -183,8 +189,11 @@ element's own `key` field is.
 ### `{include:`path`}`
 
 ```
-{include:`partials/header`}
+{include:`partials/header.html.dtmpl`}
 ```
+
+Write the whole name of the file, in backticks. No ending is added to it, and a
+variable cannot stand in its place.
 
 **`{endinclude}` is only needed when the include carries fills.** A plain
 include closes itself.
@@ -196,7 +205,7 @@ depends on which loaders are installed and their priority -- see
 ### `{content}`
 
 ```
-{include:`layouts/site`}
+{include:`layouts/site.html.dtmpl`}
   {fill:main}<main>{content}</main>{endfill}
 {endinclude}
 ```
@@ -334,9 +343,10 @@ A widget is a component the host registered. The engine resolves the name, calls
 the host's renderer, and inserts the result. Template authors get application
 functionality without any PHP. See [widgets.md](widgets.md).
 
-A widget's output is markup by contract and is not encoded. A widget that has
-nothing to show renders nothing, and takes its line with it if it was alone on
-one.
+What a widget draws with a template, or returns marked as HTML (`HtmlSafe`, such as
+a `RenderedHtml`), is not encoded. Any other text it returns is a value, and is
+encoded. A widget that has nothing to show renders nothing, and takes its line with
+it if it was alone on one.
 
 ---
 
@@ -424,14 +434,15 @@ emits them once.
 
 ### The rules
 
-- **Top level only.** A `{css}` inside `{if:}` or `{loop:}` is refused at compile
-  time. The blocks are collected before any condition is decided, so one inside a
-  condition would reach the page in any case.
+- **Top level only.** A `{css}` inside another tag, such as `{if:}` or `{loop:}`, is
+  refused at compile time. The blocks are collected before any condition is
+  decided, so one inside a condition would reach the page in any case.
 - **The gather is static.** Every `{include:}` is followed, including ones this
   render will not reach. A page whose block dispatch names fourteen partials
   carries the styles of all fourteen, once each. That is the cost of the
   declaration living beside the markup; it is bounded by the template set, not
-  by the data.
+  by the data. A template that only a widget draws is not included by anything, so
+  its `{css}` and `{js}` are not collected.
 - **The body cannot contain its own closing tag.** `</script>` inside a `{js}`
   block is a compile error, not an escaped string: it would end the element
   early, and there is no encoding that is correct inside both `<style>` and
@@ -568,8 +579,7 @@ other, and until 2.0 they shared a name. They answer different questions:
 | what it suppresses | parsing | encoding |
 | gets it wrong how | your tags render as their own source | untrusted markup reaches the page |
 
-A single line from the shipped theme uses both, which is the clearest way to
-see that they are unrelated:
+One line can use both, which is the clearest way to see that they are unrelated:
 
 <!-- doctest:skip -->
 ```
@@ -591,15 +601,16 @@ deliberate: entities and value objects are exactly the things most likely to
 carry user input, and inheriting a `__toString()` should never be enough to
 bypass encoding.
 
-**There is no auto-escaping switch.** Encoding is not something you turn off per
-template or per value, because a setting that turns it off is a setting somebody
-eventually turns off.
+**A template has no switch for it.** What is not encoded says so where it stands:
+`raw` on one value, or a `RenderedHtml` from the host. A host that writes something
+other than HTML says that once, for the whole engine: see
+[below](#when-the-output-is-not-html).
 
 ### What escaping does not cover
 
 Encoding protects the **HTML text context** and **quoted attribute values**. It
-does not make a value safe in every position a template can put it, and the
-three gaps below are not things a filter can close on its own.
+does not make a value safe in every position a template can put it. Three
+positions need more.
 
 **A URL is still a URL.** `javascript:` contains no character encoding touches,
 so it passes through intact:
@@ -608,9 +619,17 @@ so it passes through intact:
 <a href="{var:u}">link</a>
 ```
 
-with `u` = `javascript:alert(1)` renders that scheme unchanged. Validate the
-scheme before the value reaches the template -- allow `http`, `https`, `mailto`
-and relative paths, reject the rest. **No shipped filter does this**, and
+with `u` = `javascript:alert(1)` renders that scheme unchanged. Use the `href`
+filter for every value that becomes an `href` or a `src`:
+
+```
+<a href="{var:u href}">link</a>
+```
+
+It lets through `http`, `https`, `mailto` and `tel`, and addresses of the same
+site such as `/page`, `page`, `#part` and `?q=1`. Anything else becomes an empty
+text, an address that begins with `//` too. It also takes out spaces.
+
 `url_encode` is not a substitute: it percent-encodes the whole string, so a real
 URL comes back as `https%3A%2F%2Fexample.com` and stops working. `url_encode` is for a
 single query-string *component*:
@@ -684,6 +703,6 @@ A variable is recorded where it is actually printed: in the branch taken (a bran
 not taken prints nothing), in every loop item, inside an include. "No value" is
 null, an empty or blank string, or an empty list; `0` and `false` are values. A
 variable with a default of its own (``{var:x default:`none`}``, ``{var:x:default=`none`}``)
-is never recorded, and neither is an assignment. The output is the same with or
-without a collector, and the collector is **off unless you ask for it**: nothing
+is never recorded, and neither is an assignment. `coalesce` does not count as a
+default here. The output is the same with or without a collector, and the collector is **off unless you ask for it**: nothing
 changes for a host that does not call `withMissingValues()`.

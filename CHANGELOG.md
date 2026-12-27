@@ -17,6 +17,11 @@ same commit as the change it describes.
 - **The language reference says what the engine does.** Two statements were wrong: a tag between two `{verbatim}` blocks
   does run, and a fill with no matching slot is named in a comment of the page when the engine is created with
   `debug: true`. The parts around them are shorter and in plain words, and the file is plain ASCII.
+- **The README and the pages on the language, filters, loaders and widgets hold for the engine.** Every sentence was
+  tried. The first example of the README printed the name of a file; the `href` filter was missing from the list, and
+  the page said there is none; an include needs the whole name of its file; a loader's place comes from its tag, not
+  from `getPriority()`, and the example loader lacked `resolve()`; the example widget returned a `WidgetResult`, which
+  cannot be made that way, instead of a `WidgetView`. Two tests keep the list of filters and the names of includes right.
 - **A long source no longer takes some sixty bytes of memory for each of its characters.** The lexer split the whole
   source into an array of characters; it now splits blocks of 4096 as it reads them. A source of 9.3 million characters
   (a document with a photo in it) needs 27 MB at its peak instead of 550, and takes 2.0 seconds instead of 1.9.

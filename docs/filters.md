@@ -61,7 +61,7 @@ and missing should be treated the same.
 
 Note the neighbour: `{var:count default=`none`}` -- with an `=` rather than a
 `:` -- is a different thing. That one is the **path fallback** and applies only
-when the path is missing, not when it is falsy.
+when the path is missing or `null`, not when its value is `0` or empty.
 
 ---
 
@@ -73,7 +73,7 @@ when the path is missing, not when it is falsy.
 | `lowercase` | `mb_strtolower` |
 | `capitalize` | first letter upper |
 | `title` | Every Word Capitalised |
-| `truncate:len,suffix` | cut to length, default 100, suffix `...` |
+| `truncate:len,suffix` | cut after `len` characters, default 100, then the suffix, default `...`; for plain text, since a tag is cut too |
 | `truncate_words:n,suffix` | cut to a whole number of words, default 30 |
 | `slug` | URL-friendly lowercase slug |
 | `pad:len,char,side` | `left`, `right` (default) or `both` |
@@ -81,6 +81,7 @@ when the path is missing, not when it is falsy.
 | `wrap:width,break,cut` | word wrap, default width 75 |
 | `replace:from,to` | substring replace; the piped value is the subject |
 | `split:sep,limit` | string to array, default separator `,` |
+| `href` | an address for `href` or `src`; one with a scheme such as `javascript:` becomes empty, see [language.md](language.md#what-escaping-does-not-cover) |
 | `escape` / `e` | encode explicitly -- rarely needed, output is encoded anyway |
 | `raw` | emit as markup -- see below |
 
@@ -100,7 +101,7 @@ when the path is missing, not when it is falsy.
 | Filter | Effect |
 |---|---|
 | `date:format` | defaults `Y-m-d H:i:s` |
-| `relative_time` | "3 hours ago" |
+| `relative_time` | "3 hours ago"; after a week the date, as "Dec 18, 2026" |
 
 ## Collections
 
@@ -111,10 +112,10 @@ when the path is missing, not when it is falsy.
 | `join:sep` | implode, default `, ` |
 | `pluck:key` | the field `key` of every element, read as `{var:}` reads it (arrays by key, objects by property or getter, never a secret); an element without it is left out |
 | `keys` / `values` | array parts |
-| `reverse` `sort` `unique` `flatten` | as named |
+| `reverse` `sort` `unique` `flatten` | as named; `flatten` goes one level deep |
 | `slice:offset,length` | sub-array, keys preserved |
 | `map:filter` | apply a named filter to every element |
-| `filter_by:key,value` | keep elements whose `key` equals `value` |
+| `filter_by:key,value` | keep elements whose `key` is exactly `value`: the number `5` and the text `` `5` `` differ |
 
 ## Logic
 
@@ -144,7 +145,8 @@ a `php.` prefix:
 ```
 
 The value goes first unless `?` marks its place -- see above: `str_replace`
-and `implode` take theirs later.
+and `implode` take theirs later. It goes in as it is: a number given to a function
+for text, such as `php.strtoupper`, is an error.
 
 The list is compiled into the engine. It is:
 

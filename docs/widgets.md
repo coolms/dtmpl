@@ -15,6 +15,7 @@ context, and inserts what comes back.
 
 ```php
 use CoolMS\Dtmpl\Widget\WidgetRendererInterface;
+use CoolMS\Dtmpl\Widget\WidgetView;
 use Stringable;
 
 final class CommentsWidgetRenderer implements WidgetRendererInterface
@@ -23,8 +24,11 @@ final class CommentsWidgetRenderer implements WidgetRendererInterface
 
     public function __invoke(array $context, array $params = []): ?Stringable
     {
-        return new WidgetResult([
-            'comments' => $this->repository->findFor($params['id'] ?? null),
+        $comments = $this->repository->findFor($params['id'] ?? null);
+
+        return new WidgetView('widgets/comments.html.dtmpl', [
+            'items' => $comments,
+            'total' => count($comments),
         ]);
     }
 }
@@ -39,20 +43,28 @@ nothing to register.
 
 ## Returning data rather than markup
 
-Returning a string from `__invoke` means the widget owns its own HTML, which
-puts markup inside PHP and out of the designer's reach.
+A widget can return its own HTML as a `RenderedHtml`. That puts markup inside PHP
+and out of the designer's reach.
 
-`WidgetResult` is the alternative. It is `Stringable`, `ArrayAccess` and
-`IteratorAggregate` at once, so the same return value can be used three ways:
+`WidgetView` is the alternative. It names a template and carries the data for it.
+The engine draws the template and keeps the data with the result, so a template
+can use the widget in three ways:
 
 ```
-{widget:comments}                     <- renders the widget's partial
-{var:comments.total}                  <- read a field off the result
-{loop:comments}...{endloop}           <- iterate it
+{widget:comments}                     <- draws the widget's template
+
+{def:c=widget:comments}
+{var:c.total}                         <- reads a field of the data
+{loop:c}{var:item.text}{endloop}      <- goes through its `items`
 ```
 
-The partial a widget renders through is configured by the host, not hard-coded
-in the renderer -- so a theme can restyle a widget without touching PHP.
+`{def:}` gives the result a name. Without it there is nothing to read a field
+from. When the data has no `items`, a loop goes through the data itself.
+
+The template can be chosen by the host, so that a theme restyles a widget without
+touching PHP. For that the renderer asks a `WidgetTemplateResolverInterface` with
+its key and its own template. Under Symfony the answer comes from
+`dtmpl.widget_templates` in the configuration.
 
 ## Parameters
 
@@ -61,34 +73,37 @@ in the renderer -- so a theme can restyle a widget without touching PHP.
 {widget:comments id=`42`}
 ```
 
-Everything after the widget name reaches `__invoke` as `$params`, as the PHP
-values the template wrote -- they are template literals, not context data, and
-are handed over unchanged.
+Each `name=value` reaches `__invoke` in `$params`: text in backticks as text, `5` as
+a number, `true` as a boolean. A bare word is that word and not a variable; the
+variables of the template are in `$context`.
+
+What stands after the second colon arrives as `$params['_id']`, here `my-slug`. If a
+widget is registered under the whole name `document:my-slug`, that one is called.
 
 ## Encoding
 
-A widget's **rendered output is markup** and reaches the page unencoded. That is
-the contract: a widget exists to produce a component, and its renderer owns the
-HTML.
+What a `WidgetView` draws **is markup** and reaches the page unencoded, and so does
+a `RenderedHtml` or anything else that is `HtmlSafe`. Any other `Stringable` is a
+value: its tags are encoded and the visitor sees them as text.
 
-A widget's **data is not**. Reading a field off the result is reading a value,
-and it is encoded like any other:
+A widget's **data is not markup**. Reading a field is reading a value, and it is
+encoded like any other:
 
 ```
-{widget:comments}                     <- markup, emitted as-is
-{var:comments.total}                  <- a value, encoded
+{def:c=widget:comments}
+{var:c}                               <- markup, emitted as-is
+{var:c.total}                         <- a value, encoded
 ```
 
-So a renderer that builds HTML in PHP is responsible for encoding what it
-interpolates. The better answer is usually to return a `WidgetView` instead and
-let a partial do it, where `{var:}` handles encoding for you.
+So a renderer that builds HTML in PHP returns a `RenderedHtml` and is responsible
+for encoding what it puts into it. The better answer is usually a `WidgetView`,
+where `{var:}` in the template handles encoding for you.
 
 ## Two rules worth keeping
 
-**Return `null`, don't return an empty string.** Null lets the caller decide
-whether the surrounding markup should appear at all. An empty string leaves an
-empty wrapper behind -- and a widget that returns null on a line of its own
-takes that line with it, rather than leaving the indentation as a blank line.
+**Return `null` when there is nothing to show.** After `{def:c=widget:comments}`,
+`{if:c}` is false for `null`, so the template can leave out the markup around the
+widget. Any other result counts as something, an empty one too.
 
 **Don't query per element.** A widget runs once per occurrence, but a widget
 inside a `{loop:}` runs once per iteration. Load in bulk before the loop, or the
