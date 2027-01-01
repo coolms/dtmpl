@@ -14,6 +14,7 @@ same commit as the change it describes.
 
 ### Fixed
 
+- **A link between the pages of the reference names the page it leads to**, in place of a file such as `filters.md`.
 - **The language reference says what the engine does.** Two statements were wrong: a tag between two `{verbatim}` blocks
   does run, and a fill with no matching slot is named in a comment of the page when the engine is created with
   `debug: true`. The parts around them are shorter and in plain words, and the file is plain ASCII.

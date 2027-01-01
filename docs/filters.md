@@ -81,7 +81,7 @@ when the path is missing or `null`, not when its value is `0` or empty.
 | `wrap:width,break,cut` | word wrap, default width 75 |
 | `replace:from,to` | substring replace; the piped value is the subject |
 | `split:sep,limit` | string to array, default separator `,` |
-| `href` | an address for `href` or `src`; one with a scheme such as `javascript:` becomes empty, see [language.md](language.md#what-escaping-does-not-cover) |
+| `href` | an address for `href` or `src`; one with a scheme such as `javascript:` becomes empty, see [What escaping does not cover](language.md#what-escaping-does-not-cover) |
 | `escape` / `e` | encode explicitly -- rarely needed, output is encoded anyway |
 | `raw` | emit as markup -- see below |
 
@@ -171,7 +171,7 @@ exists so the boundary is visible in the template.
 {var:body raw}
 ```
 
-Output is encoded by default (see [language.md](language.md#escaping)), and this
+Output is encoded by default (see [Escaping](language.md#escaping)), and this
 is the per-value way out. It is a filter rather than a setting so it appears at
 the point of use: a reviewer can find every value that bypasses encoding by
 searching for one word.
