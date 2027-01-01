@@ -52,7 +52,7 @@ argument list; commas separate the arguments inside it:**
 ```
 
 A second colon is a syntax error, not a second argument. See
-[filters.md](filters.md) for the full set.
+[Filters](filters.md) for the full set.
 
 ### `{def:name=source}`
 
@@ -200,7 +200,7 @@ include closes itself.
 
 The path resolves through the loader chain, so what a given name resolves to
 depends on which loaders are installed and their priority -- see
-[loaders.md](loaders.md).
+[Loaders](loaders.md).
 
 ### `{content}`
 
@@ -341,7 +341,7 @@ never means trusting the values substituted into it.
 
 A widget is a component the host registered. The engine resolves the name, calls
 the host's renderer, and inserts the result. Template authors get application
-functionality without any PHP. See [widgets.md](widgets.md).
+functionality without any PHP. See [Widgets](widgets.md).
 
 What a widget draws with a template, or returns marked as HTML (`HtmlSafe`, such as
 a `RenderedHtml`), is not encoded. Any other text it returns is a value, and is
